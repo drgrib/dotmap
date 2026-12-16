@@ -507,6 +507,49 @@ class SubclassTestCase(unittest.TestCase):
         self.assertIsInstance(p.my_prop.second, PropertyDotMap)
         self.assertEqual(p.my_prop.second.third, 456)
 
+    def test_subclass_with_custom_init_accepts_nested_dicts(self):
+        init_calls = []
+
+        class ConfigNested(DotMap):
+            def __init__(self, filepath='config.yaml'):
+                init_calls.append(filepath)
+                config_dict = {'a': 1, 'b': {'c': 3, 'd': 4}}
+                super().__init__(config_dict)
+
+        cfg = ConfigNested()
+        self.assertEqual(cfg.a, 1)
+        self.assertEqual(cfg.b.c, 3)
+        self.assertEqual(cfg.b.d, 4)
+        self.assertIsInstance(cfg.b, DotMap)
+        cfg.extra.nested = 5
+        self.assertEqual(cfg.extra.nested, 5)
+        self.assertEqual(len(init_calls), 1)
+        copied = cfg.copy()
+        self.assertEqual(copied.b.c, 3)
+
+    def test_subclass_with_required_init_arg_and_list_of_dicts(self):
+        class RequiredArgConfig(DotMap):
+            def __init__(self, name):
+                super().__init__({'name': name, 'entries': [{'id': 1}]})
+
+        cfg = RequiredArgConfig('app')
+        self.assertEqual(cfg.name, 'app')
+        self.assertEqual(cfg.entries[0].id, 1)
+        self.assertIsInstance(cfg.entries[0], DotMap)
+        cfg.extra.nested = 2
+        self.assertEqual(cfg.extra.nested, 2)
+
+    def test_static_subclass_with_custom_init_keeps_static_children(self):
+        class StaticConfig(StaticDotMap):
+            def __init__(self, filepath='config.yaml'):
+                super().__init__({'a': 1, 'b': {'c': 3}})
+
+        cfg = StaticConfig()
+        self.assertEqual(cfg.a, 1)
+        self.assertEqual(cfg.b.c, 3)
+        with self.assertRaises(AttributeError):
+            cfg.b.missing
+
 
 class TestStaticDotMap(unittest.TestCase):
     def test_is_dotmap_subclass(self):
