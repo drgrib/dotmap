@@ -1,6 +1,6 @@
 
 from collections import OrderedDict
-from collections.abc import MutableMapping, Iterable
+from collections.abc import Iterable, Mapping, MutableMapping
 from json import dumps
 from pprint import pprint
 from sys import version_info
@@ -38,52 +38,49 @@ class DotMap(MutableMapping, OrderedDict):
             trackedIDs[id(d)] = self
 
             src = []
-            if isinstance(d, MutableMapping):
+            if isinstance(d, Mapping):
                 src = self.__call_items(d)
             elif isinstance(d, Iterable):
                 src = d
 
-            child_kwargs = {
-                '_dynamic': self._dynamic,
-                '_default_factory': self._default_factory,
-                '_prevent_method_masking': self._prevent_method_masking,
-                '_key_convert_hook': _key_convert_hook,
-                '_trackedIDs': trackedIDs
-            }
-
-            for k,v in src:
-                if self._prevent_method_masking and k in reserved_keys:
-                    raise KeyError('"{}" is reserved'.format(k))
-                if _key_convert_hook:
-                    k = _key_convert_hook(k)
-                if isinstance(v, dict):
-                    idv = id(v)
-                    if idv in trackedIDs:
-                        v = trackedIDs[idv]
-                    else:
-                        trackedIDs[idv] = v
-                        v = self.__class__(v, **child_kwargs)
-                if type(v) is list:
-                    l = []
-                    for i in v:
-                        n = i
-                        if isinstance(i, dict):
-                            idi = id(i)
-                            if idi in trackedIDs:
-                                n = trackedIDs[idi]
-                            else:
-                                trackedIDs[idi] = i
-                                n = self.__class__(i, **child_kwargs)
-                        l.append(n)
-                    v = l
-                self._map[k] = v
+            self._insert_items(src, trackedIDs, _key_convert_hook)
         if kwargs:
-            for k,v in self.__call_items(kwargs):
-                if self._prevent_method_masking and k in reserved_keys:
-                    raise KeyError('"{}" is reserved'.format(k))
-                if _key_convert_hook:
-                    k = _key_convert_hook(k)
-                self._map[k] = v
+            self._insert_items(
+                self.__call_items(kwargs), trackedIDs, _key_convert_hook
+            )
+
+    def _convert_value(self, v, trackedIDs, _key_convert_hook=None):
+        if isinstance(v, dict):
+            idv = id(v)
+            if idv in trackedIDs:
+                return trackedIDs[idv]
+            trackedIDs[idv] = v
+            return self.__class__(
+                v,
+                _dynamic=self._dynamic,
+                _default_factory=self._default_factory,
+                _prevent_method_masking=self._prevent_method_masking,
+                _key_convert_hook=_key_convert_hook,
+                _trackedIDs=trackedIDs,
+            )
+        if type(v) is list:
+            return [
+                self._convert_value(item, trackedIDs, _key_convert_hook)
+                if isinstance(item, dict)
+                else item
+                for item in v
+            ]
+        return v
+
+    def _insert_items(self, pairs, trackedIDs, _key_convert_hook=None):
+        for k, v in pairs:
+            if self._prevent_method_masking and k in reserved_keys:
+                raise KeyError('"{}" is reserved'.format(k))
+            if _key_convert_hook:
+                k = _key_convert_hook(k)
+            self._map[k] = self._convert_value(
+                v, trackedIDs, _key_convert_hook
+            )
 
     def __call_items(self, obj):
         if hasattr(obj, 'iteritems') and ismethod(getattr(obj, 'iteritems')):
@@ -295,11 +292,32 @@ class DotMap(MutableMapping, OrderedDict):
     def popitem(self):
         return self._map.popitem()
     def setdefault(self, key, default=None):
-        return self._map.setdefault(key, default)
+        if key in self._map:
+            return self._map[key]
+        if self._prevent_method_masking and key in reserved_keys:
+            raise KeyError('"{}" is reserved'.format(key))
+        self._map[key] = self._convert_value(default, {id(self): self})
+        return self._map[key]
+
     def update(self, *args, **kwargs):
-        if len(args) != 0:
-            self._map.update(*args)
-        self._map.update(kwargs)
+        if len(args) > 1:
+            raise TypeError(
+                f'update expected at most 1 argument, got {len(args)}'
+            )
+        trackedIDs = {id(self): self}
+        if args:
+            d = args[0]
+            if isinstance(d, Mapping):
+                trackedIDs[id(d)] = self
+                src = self.__call_items(d)
+            elif hasattr(d, 'keys'):
+                trackedIDs[id(d)] = self
+                src = ((k, d[k]) for k in d.keys())
+            else:
+                src = d
+            self._insert_items(src, trackedIDs)
+        if kwargs:
+            self._insert_items(self.__call_items(kwargs), trackedIDs)
     def viewitems(self):
         return self._map.viewitems()
     def viewkeys(self):
