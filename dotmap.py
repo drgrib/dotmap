@@ -4,7 +4,7 @@ from collections.abc import MutableMapping, Iterable
 from json import dumps
 from pprint import pprint
 from sys import version_info
-from inspect import ismethod
+from inspect import ismethod, signature
 
 # for debugging
 def here(item=None):
@@ -43,6 +43,7 @@ class DotMap(MutableMapping, OrderedDict):
             elif isinstance(d, Iterable):
                 src = d
 
+            child_cls = self._child_class()
             child_kwargs = {
                 '_dynamic': self._dynamic,
                 '_default_factory': self._default_factory,
@@ -62,7 +63,7 @@ class DotMap(MutableMapping, OrderedDict):
                         v = trackedIDs[idv]
                     else:
                         trackedIDs[idv] = v
-                        v = self.__class__(v, **child_kwargs)
+                        v = child_cls(v, **child_kwargs)
                 if type(v) is list:
                     l = []
                     for i in v:
@@ -73,7 +74,7 @@ class DotMap(MutableMapping, OrderedDict):
                                 n = trackedIDs[idi]
                             else:
                                 trackedIDs[idi] = i
-                                n = self.__class__(i, **child_kwargs)
+                                n = child_cls(i, **child_kwargs)
                         l.append(n)
                     v = l
                 self._map[k] = v
@@ -84,6 +85,24 @@ class DotMap(MutableMapping, OrderedDict):
                 if _key_convert_hook:
                     k = _key_convert_hook(k)
                 self._map[k] = v
+
+    def _child_class(self):
+        cls = self.__class__
+        if cls.__init__ is DotMap.__init__:
+            return cls
+        try:
+            signature(cls.__init__).bind(
+                None,
+                {},
+                _dynamic=self._dynamic,
+                _default_factory=self._default_factory,
+                _prevent_method_masking=self._prevent_method_masking,
+                _key_convert_hook=None,
+                _trackedIDs={},
+            )
+            return cls
+        except (TypeError, ValueError):
+            return StaticDotMap if issubclass(cls, StaticDotMap) else DotMap
 
     def __call_items(self, obj):
         if hasattr(obj, 'iteritems') and ismethod(getattr(obj, 'iteritems')):
@@ -112,7 +131,7 @@ class DotMap(MutableMapping, OrderedDict):
                     self[k] = self._default_factory()
                 else:
                     # automatically extend to new DotMap
-                    self[k] = self.__class__()
+                    self[k] = self._child_class()()
         return self._map[k]
 
     def __setattr__(self, k, v):
@@ -168,9 +187,11 @@ class DotMap(MutableMapping, OrderedDict):
         seen = {id(self)} if seen is None else seen
         for k,v in self.__call_items(self._map):
             # circular assignment case
-            if isinstance(v, self.__class__):
+            if isinstance(v, DotMap):
                 if id(v) in seen:
-                    items.append('{0}={1}(...)'.format(k, self.__class__.__name__))
+                    items.append(
+                        '{0}={1}(...)'.format(k, v.__class__.__name__)
+                    )
                 else:
                     seen.add(id(v))
                     items.append('{0}={1}'.format(k, v.__str__(seen)))
@@ -270,7 +291,7 @@ class DotMap(MutableMapping, OrderedDict):
     def clear(self):
         self._map.clear()
     def copy(self):
-        return self.__class__(
+        return self._child_class()(
             self,
             _dynamic=self._dynamic,
             _default_factory=self._default_factory,
