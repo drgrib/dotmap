@@ -15,6 +15,23 @@ def here(item=None):
 
 __all__ = ['DotMap', 'StaticDotMap']
 
+_IPYTHON_DISPLAY_ATTRS = frozenset({
+    '_ipython_canary_method_should_not_exist_',
+    '_ipython_display_',
+    '_ipython_key_completions_',
+    '_repr_mimebundle_',
+    '_repr_html_',
+    '_repr_markdown_',
+    '_repr_svg_',
+    '_repr_png_',
+    '_repr_pdf_',
+    '_repr_jpeg_',
+    '_repr_latex_',
+    '_repr_json_',
+    '_repr_javascript_',
+    '_repr_pretty_',
+})
+
 class DotMap(MutableMapping, OrderedDict):
     def __init__(self, *args, **kwargs):
         self._map = OrderedDict()
@@ -142,6 +159,11 @@ class DotMap(MutableMapping, OrderedDict):
             return v
         except AttributeError:
             pass
+
+        if k in _IPYTHON_DISPLAY_ATTRS and k not in self._map:
+            raise AttributeError(
+                f"'{self.__class__.__name__}' object has no attribute '{k}'"
+            )
 
         try:
             return self[k]
