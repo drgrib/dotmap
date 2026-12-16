@@ -701,3 +701,67 @@ class TestInitFromDotMap(unittest.TestCase):
         self.assertEqual(copied.sub.b, 2)
         self.assertIsNot(copied, source)
         self.assertIsNot(copied.sub, source.sub)
+
+
+class TestUpdateAndSetdefault(unittest.TestCase):
+    def test_update_converts_nested_dicts_and_lists(self):
+        m = DotMap()
+        m.update({'a': {'b': 1}})
+        self.assertIsInstance(m.a, DotMap)
+        self.assertEqual(m.a.b, 1)
+
+        m.update(c={'d': 2})
+        self.assertIsInstance(m.c, DotMap)
+        self.assertEqual(m.c.d, 2)
+
+        m.update([('e', {'f': [{'g': 3}]})])
+        self.assertIsInstance(m.e, DotMap)
+        self.assertIsInstance(m.e.f[0], DotMap)
+        self.assertEqual(m.e.f[0].g, 3)
+
+    def test_update_round_trip_from_toDict(self):
+        m1 = DotMap({'a': {'b': 1}})
+        m2 = DotMap()
+        m2.update(m1.toDict())
+        self.assertIsInstance(m2.a, DotMap)
+        self.assertEqual(m2.a.b, 1)
+
+    def test_setdefault_converts_nested_dicts(self):
+        m = DotMap()
+        val = m.setdefault('a', {'b': 1})
+        self.assertIsInstance(val, DotMap)
+        self.assertIs(m.a, val)
+        self.assertEqual(m.a.b, 1)
+
+        existing = m.setdefault('a', {'c': 2})
+        self.assertIs(existing, val)
+        self.assertNotIn('c', m.a)
+
+    def test_update_and_setdefault_preserve_static_subclass(self):
+        m = StaticDotMap()
+        m.update({'a': {'b': 1}})
+        self.assertIsInstance(m.a, StaticDotMap)
+        self.assertEqual(m.a.b, 1)
+        with self.assertRaises(AttributeError):
+            m.a.missing
+
+        sub = m.setdefault('c', {'d': 2})
+        self.assertIsInstance(sub, StaticDotMap)
+        self.assertEqual(m.c.d, 2)
+        with self.assertRaises(AttributeError):
+            m.c.missing
+
+    def test_update_handles_circular_dict(self):
+        d = {'a': 1}
+        d['self'] = d
+        m = DotMap()
+        m.update(d)
+        self.assertEqual(m.a, 1)
+        self.assertIs(m.self, m)
+
+    def test_update_and_setdefault_respect_prevent_method_masking(self):
+        m = DotMap(_prevent_method_masking=True)
+        with self.assertRaises(KeyError):
+            m.update({'get': 1})
+        with self.assertRaises(KeyError):
+            m.setdefault('get', 1)
