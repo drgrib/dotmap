@@ -1,9 +1,9 @@
 
+from copy import deepcopy
 from collections import OrderedDict
 from collections.abc import MutableMapping, Iterable
 from json import dumps
 from pprint import pprint
-from sys import version_info
 from inspect import ismethod
 
 # for debugging
@@ -52,10 +52,10 @@ class DotMap(MutableMapping, OrderedDict):
             }
 
             for k,v in src:
-                if self._prevent_method_masking and k in reserved_keys:
-                    raise KeyError('"{}" is reserved'.format(k))
                 if _key_convert_hook:
                     k = _key_convert_hook(k)
+                if self._prevent_method_masking and k in reserved_keys:
+                    raise KeyError('"{}" is reserved'.format(k))
                 if isinstance(v, dict):
                     idv = id(v)
                     if idv in trackedIDs:
@@ -79,10 +79,10 @@ class DotMap(MutableMapping, OrderedDict):
                 self._map[k] = v
         if kwargs:
             for k,v in self.__call_items(kwargs):
-                if self._prevent_method_masking and k in reserved_keys:
-                    raise KeyError('"{}" is reserved'.format(k))
                 if _key_convert_hook:
                     k = _key_convert_hook(k)
+                if self._prevent_method_masking and k in reserved_keys:
+                    raise KeyError('"{}" is reserved'.format(k))
                 self._map[k] = v
 
     def __call_items(self, obj):
@@ -99,9 +99,6 @@ class DotMap(MutableMapping, OrderedDict):
 
     def __iter__(self):
         return self._map.__iter__()
-
-    def next(self):
-        return self._map.next()
 
     def __setitem__(self, k, v):
         self._map[k] = v
@@ -223,7 +220,7 @@ class DotMap(MutableMapping, OrderedDict):
             pprint(self.toDict())
 
     def empty(self):
-        return (not any(self))
+        return len(self) == 0
 
     # proper dict subclassing
     def values(self):
@@ -231,7 +228,7 @@ class DotMap(MutableMapping, OrderedDict):
 
     # ipython support
     def __dir__(self):
-        return self.keys()
+        return [key for key in self.keys() if isinstance(key, str)]
 
     @classmethod
     def parseOther(self, other):
@@ -239,24 +236,9 @@ class DotMap(MutableMapping, OrderedDict):
             return other._map
         else:
             return other
-    def __cmp__(self, other):
-        other = DotMap.parseOther(other)
-        return self._map.__cmp__(other)
     def __eq__(self, other):
         other = DotMap.parseOther(other)
         return self._map.__eq__(other)
-    def __ge__(self, other):
-        other = DotMap.parseOther(other)
-        return self._map.__ge__(other)
-    def __gt__(self, other):
-        other = DotMap.parseOther(other)
-        return self._map.__gt__(other)
-    def __le__(self, other):
-        other = DotMap.parseOther(other)
-        return self._map.__le__(other)
-    def __lt__(self, other):
-        other = DotMap.parseOther(other)
-        return self._map.__lt__(other)
     def __ne__(self, other):
         other = DotMap.parseOther(other)
         return self._map.__ne__(other)
@@ -277,33 +259,43 @@ class DotMap(MutableMapping, OrderedDict):
     def __copy__(self):
         return self.copy()
     def __deepcopy__(self, memo=None):
-        return self.copy()
+        if memo is None:
+            memo = {}
+        result = self.__class__.__new__(self.__class__)
+        # Values may refer back to this instance and use its copy while they are being copied
+        # themselves (e.g. in `__setstate__()`), so the copy must already work as an empty map.
+        result.__dict__.update(self.__dict__)
+        result._map = OrderedDict()
+        memo[id(self)] = result
+        for k, v in self.__dict__.items():
+            # The factory is configuration and not data: share it, as `.copy()` does.
+            if k not in ('_map', '_default_factory'):
+                result.__dict__[k] = deepcopy(v, memo)
+        # `deepcopy(self._map)` would need additional stack frames for each nested map and hit the
+        # recursion limit much earlier than a plain `dict`.
+        for k, v in self._map.items():
+            result._map[deepcopy(k, memo)] = deepcopy(v, memo)
+        return result
     def get(self, key, default=None):
         return self._map.get(key, default)
     def has_key(self, key):
         return key in self._map
-    def iterkeys(self):
-        return self._map.iterkeys()
-    def itervalues(self):
-        return self._map.itervalues()
     def keys(self):
         return self._map.keys()
     def pop(self, key, default=None):
         return self._map.pop(key, default)
-    def popitem(self):
-        return self._map.popitem()
+    def popitem(self, last=True):
+        return self._map.popitem(last=last)
+    def move_to_end(self, key, last=True):
+        return self._map.move_to_end(key, last=last)
+    def __reversed__(self):
+        return reversed(self._map)
     def setdefault(self, key, default=None):
         return self._map.setdefault(key, default)
     def update(self, *args, **kwargs):
         if len(args) != 0:
             self._map.update(*args)
         self._map.update(kwargs)
-    def viewitems(self):
-        return self._map.viewitems()
-    def viewkeys(self):
-        return self._map.viewkeys()
-    def viewvalues(self):
-        return self._map.viewvalues()
     @classmethod
     def fromkeys(cls, seq, value=None):
         d = cls()
