@@ -4,7 +4,6 @@ from collections import OrderedDict
 from collections.abc import MutableMapping, Iterable
 from json import dumps
 from pprint import pprint
-from sys import version_info
 from inspect import ismethod
 
 # for debugging
@@ -242,18 +241,6 @@ class DotMap(MutableMapping, OrderedDict):
         if not isinstance(other, dict):
             return False
         return self._map.__eq__(other)
-    def __ge__(self, other):
-        other = DotMap.parseOther(other)
-        return self._map.__ge__(other)
-    def __gt__(self, other):
-        other = DotMap.parseOther(other)
-        return self._map.__gt__(other)
-    def __le__(self, other):
-        other = DotMap.parseOther(other)
-        return self._map.__le__(other)
-    def __lt__(self, other):
-        other = DotMap.parseOther(other)
-        return self._map.__lt__(other)
     def __ne__(self, other):
         other = DotMap.parseOther(other)
         return self._map.__ne__(other)
