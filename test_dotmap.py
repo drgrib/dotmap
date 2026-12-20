@@ -101,6 +101,10 @@ class TestBasic(unittest.TestCase):
         self.assertEqual(m[2], 'a')
         self.assertEqual(m[3], 'a')
 
+    def test_dir(self):
+        m = DotMap({1: 'one', 'name': 'value', None: 'none'})
+        self.assertEqual(dir(m), ['name'])
+
     def test_dict_functionality(self):
         m = DotMap(self.d)
         self.assertEqual(m.get('a'), 1)
