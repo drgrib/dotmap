@@ -265,6 +265,15 @@ class TestDefault(unittest.TestCase):
         self.assertEqual(c.zipCode, '')
         self.assertEqual(c.address.zipCode, '')
 
+    def test_deepcopy_shares_default_factory(self):
+        # generators can not be copied
+        ids = (i for i in range(1, 10))
+        m = DotMap(_default_factory=ids.__next__)
+        c = copy.deepcopy(m)
+
+        self.assertEqual(m.first, 1)
+        self.assertEqual(c.second, 2)
+
     def test_default_list(self):
         m = DotMap({}, _default_factory=list)
         self.assertEqual(m.x, [])

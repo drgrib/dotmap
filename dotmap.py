@@ -289,7 +289,8 @@ class DotMap(MutableMapping, OrderedDict):
         result._map = OrderedDict()
         memo[id(self)] = result
         for k, v in self.__dict__.items():
-            if k != '_map':
+            # The factory is configuration and not data: share it, as `.copy()` does.
+            if k not in ('_map', '_default_factory'):
                 result.__dict__[k] = deepcopy(v, memo)
         # `deepcopy(self._map)` would need additional stack frames for each nested map and hit the
         # recursion limit much earlier than a plain `dict`.
