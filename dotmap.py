@@ -101,9 +101,6 @@ class DotMap(MutableMapping, OrderedDict):
     def __iter__(self):
         return self._map.__iter__()
 
-    def next(self):
-        return self._map.next()
-
     def __setitem__(self, k, v):
         self._map[k] = v
     def __getitem__(self, k):
@@ -240,9 +237,6 @@ class DotMap(MutableMapping, OrderedDict):
             return other._map
         else:
             return other
-    def __cmp__(self, other):
-        other = DotMap.parseOther(other)
-        return self._map.__cmp__(other)
     def __eq__(self, other):
         other = DotMap.parseOther(other)
         if not isinstance(other, dict):
@@ -301,10 +295,6 @@ class DotMap(MutableMapping, OrderedDict):
         return self._map.get(key, default)
     def has_key(self, key):
         return key in self._map
-    def iterkeys(self):
-        return self._map.iterkeys()
-    def itervalues(self):
-        return self._map.itervalues()
     def keys(self):
         return self._map.keys()
     def pop(self, key, default=None):
@@ -321,12 +311,6 @@ class DotMap(MutableMapping, OrderedDict):
         if len(args) != 0:
             self._map.update(*args)
         self._map.update(kwargs)
-    def viewitems(self):
-        return self._map.viewitems()
-    def viewkeys(self):
-        return self._map.viewkeys()
-    def viewvalues(self):
-        return self._map.viewvalues()
     @classmethod
     def fromkeys(cls, seq, value=None):
         d = cls()
