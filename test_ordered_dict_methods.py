@@ -3,8 +3,8 @@ import unittest
 from dotmap import DotMap
 
 
-class TestMappingHelpers(unittest.TestCase):
-    def test_move_to_end_uses_visible_items(self):
+class TestOrderedDictMethods(unittest.TestCase):
+    def test_move_to_end(self):
         mapping = DotMap(a=1, b=2, c=3)
         assert mapping.move_to_end('a') is None
         assert list(mapping) == ['b', 'c', 'a']
@@ -15,7 +15,7 @@ class TestMappingHelpers(unittest.TestCase):
         assert list(mapping) == ['a', 'b', 'c']
 
 
-    def test_reverse_tracks_order_and_mutations(self):
+    def test_reversed(self):
         mapping = DotMap(a=1, b=2)
         assert list(reversed(mapping)) == ['b', 'a']
         mapping['c'] = 3
@@ -23,7 +23,7 @@ class TestMappingHelpers(unittest.TestCase):
         assert list(reversed(DotMap())) == []
 
 
-    def test_popitem_can_remove_the_first_item(self):
+    def test_popitem(self):
         mapping = DotMap(a=1, b=2)
         assert mapping.popitem(last=False) == ('a', 1)
         assert mapping.popitem() == ('b', 2)
