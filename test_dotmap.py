@@ -341,6 +341,34 @@ class TestDeepCopy(unittest.TestCase):
         self.assertIs(duplicate.self, duplicate)
         self.assertIsNot(duplicate, original)
 
+    def test_values_can_use_parent_map_while_being_copied(self):
+        class Child:
+            def __init__(self, parent):
+                self.parent = parent
+
+            def __setstate__(self, state):
+                self.__dict__.update(state)
+                self.has_name = 'name' in self.parent
+
+        original = DotMap(name='foo')
+        original.child = Child(original)
+        duplicate = copy.deepcopy(original)
+        self.assertIs(duplicate.child.parent, duplicate)
+        self.assertTrue(duplicate.child.has_name)
+
+    def test_deeply_nested_maps(self):
+        original = DotMap()
+        node = original
+        for _ in range(250):
+            node.child = DotMap()
+            node = node.child
+        node.value = 42
+
+        duplicate = copy.deepcopy(original)
+        for _ in range(250):
+            duplicate = duplicate.child
+        self.assertEqual(duplicate.value, 42)
+
     def test_indirect_self_reference_is_preserved(self):
         original = DotMap()
         original.path = [[original]]
