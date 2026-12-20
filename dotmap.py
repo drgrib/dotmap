@@ -15,23 +15,6 @@ def here(item=None):
 
 __all__ = ['DotMap', 'StaticDotMap']
 
-_IPYTHON_DISPLAY_ATTRS = frozenset({
-    '_ipython_canary_method_should_not_exist_',
-    '_ipython_display_',
-    '_ipython_key_completions_',
-    '_repr_mimebundle_',
-    '_repr_html_',
-    '_repr_markdown_',
-    '_repr_svg_',
-    '_repr_png_',
-    '_repr_pdf_',
-    '_repr_jpeg_',
-    '_repr_latex_',
-    '_repr_json_',
-    '_repr_javascript_',
-    '_repr_pretty_',
-})
-
 class DotMap(MutableMapping, OrderedDict):
     def __init__(self, *args, **kwargs):
         self._map = OrderedDict()
@@ -124,7 +107,7 @@ class DotMap(MutableMapping, OrderedDict):
         self._map[k] = v
     def __getitem__(self, k):
         if k not in self._map:
-            if self._dynamic and k != '_ipython_canary_method_should_not_exist_':
+            if self._dynamic:
                 if self._default_factory is not None:
                     self[k] = self._default_factory()
                 else:
@@ -135,7 +118,6 @@ class DotMap(MutableMapping, OrderedDict):
     def __setattr__(self, k, v):
         if k in {
             '_map', '_dynamic', '_default_factory',
-            '_ipython_canary_method_should_not_exist_',
             '_prevent_method_masking'
         }:
             super(DotMap, self).__setattr__(k,v)
@@ -148,10 +130,7 @@ class DotMap(MutableMapping, OrderedDict):
         if k.startswith('__') and k.endswith('__'):
             raise AttributeError(k)
 
-        if k in {
-            '_map', '_dynamic', '_default_factory',
-            '_ipython_canary_method_should_not_exist_'
-        }:
+        if k in {'_map', '_dynamic', '_default_factory'}:
             return super(DotMap, self).__getattr__(k)
 
         try:
@@ -160,12 +139,10 @@ class DotMap(MutableMapping, OrderedDict):
         except AttributeError:
             pass
 
-        if k in _IPYTHON_DISPLAY_ATTRS and k not in self._map:
-            raise AttributeError(
-                f"'{self.__class__.__name__}' object has no attribute '{k}'"
-            )
-
+        is_ipython_hook = k.startswith(('_repr_', '_ipython_')) and k.endswith('_')
         try:
+            if is_ipython_hook and k not in self:
+                raise KeyError(k)
             return self[k]
         except KeyError:
             raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{k}'") from None

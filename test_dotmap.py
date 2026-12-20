@@ -214,6 +214,16 @@ class TestDynamic(unittest.TestCase):
         with self.assertRaises(KeyError):
             c.get = 'mango'
 
+    def test_ipython_hooks_do_not_create_keys(self):
+        m = DotMap(a=3)
+        for name in ('_ipython_display_', '_repr_html_', '_repr_llm_'):
+            self.assertFalse(hasattr(m, name))
+        self.assertEqual(m.toDict(), {'a': 3})
+
+    def test_ipython_hooks_can_be_stored(self):
+        m = DotMap(_repr_html_='<b>3</b>')
+        self.assertEqual(m._repr_html_, '<b>3</b>')
+
 
 class TestDefault(unittest.TestCase):
     def test_missing_attribute_returns_default(self):
@@ -701,42 +711,3 @@ class TestInitFromDotMap(unittest.TestCase):
         self.assertEqual(copied.sub.b, 2)
         self.assertIsNot(copied, source)
         self.assertIsNot(copied.sub, source.sub)
-
-
-class TestIPythonDisplayAttrs(unittest.TestCase):
-    IPYTHON_ATTRS = (
-        '_ipython_canary_method_should_not_exist_',
-        '_ipython_display_',
-        '_ipython_key_completions_',
-        '_repr_mimebundle_',
-        '_repr_html_',
-        '_repr_markdown_',
-        '_repr_svg_',
-        '_repr_png_',
-        '_repr_pdf_',
-        '_repr_jpeg_',
-        '_repr_latex_',
-        '_repr_json_',
-        '_repr_javascript_',
-        '_repr_pretty_',
-    )
-
-    def test_probing_ipython_attrs_does_not_mutate_dotmap(self):
-        d = DotMap({'a': 3})
-        for attr in self.IPYTHON_ATTRS:
-            self.assertFalse(hasattr(d, attr))
-            self.assertIsNone(getattr(d, attr, None))
-            self.assertNotIn(attr, d)
-        self.assertEqual(len(d), 1)
-        self.assertEqual(repr(d), 'DotMap(a=3)')
-
-    def test_probing_ipython_attrs_with_default_factory(self):
-        d = DotMap({'a': 3}, _default_factory=list)
-        self.assertIsNone(getattr(d, '_repr_mimebundle_', None))
-        self.assertFalse(hasattr(d, '_ipython_display_'))
-        self.assertEqual(list(d.keys()), ['a'])
-
-    def test_explicit_ipython_attr_key_remains_accessible(self):
-        d = DotMap({'_repr_mimebundle_': 'custom'})
-        self.assertEqual(d._repr_mimebundle_, 'custom')
-        self.assertEqual(d['_repr_mimebundle_'], 'custom')
