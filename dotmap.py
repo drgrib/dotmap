@@ -283,8 +283,18 @@ class DotMap(MutableMapping, OrderedDict):
         if memo is None:
             memo = {}
         result = self.__class__.__new__(self.__class__)
+        # Values may refer back to this instance and use its copy while they are being copied
+        # themselves (e.g. in `__setstate__()`), so the copy must already work as an empty map.
+        result.__dict__.update(self.__dict__)
+        result._map = OrderedDict()
         memo[id(self)] = result
-        result.__dict__.update(deepcopy(self.__dict__, memo))
+        for k, v in self.__dict__.items():
+            if k != '_map':
+                result.__dict__[k] = deepcopy(v, memo)
+        # `deepcopy(self._map)` would need additional stack frames for each nested map and hit the
+        # recursion limit much earlier than a plain `dict`.
+        for k, v in self._map.items():
+            result._map[deepcopy(k, memo)] = deepcopy(v, memo)
         return result
     def get(self, key, default=None):
         return self._map.get(key, default)
