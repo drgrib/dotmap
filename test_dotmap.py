@@ -341,7 +341,27 @@ class TestDeepCopy(unittest.TestCase):
         self.assertIs(duplicate.self, duplicate)
         self.assertIsNot(duplicate, original)
 
-    def test_memo_preserves_references_outside_map(self):
+    def test_indirect_self_reference_is_preserved(self):
+        original = DotMap()
+        original.path = [[original]]
+        duplicate = copy.deepcopy(original)
+        self.assertIs(duplicate.path[0][0], duplicate)
+
+    def test_flags_are_preserved(self):
+        original = DotMap(_dynamic=False, _prevent_method_masking=True)
+        original.child = DotMap()
+        duplicate = copy.deepcopy(original)
+
+        with self.assertRaises(AttributeError):
+            duplicate.missing
+        with self.assertRaises(KeyError):
+            duplicate.get = 'mango'
+        # nested maps keep their own flags
+        self.assertEqual(duplicate.child.missing, DotMap())
+        duplicate.child.get = 'mango'
+        self.assertEqual(duplicate.child['get'], 'mango')
+
+    def test_shared_references_are_preserved(self):
         shared = [1]
         original = DotMap()
         original.first = shared
