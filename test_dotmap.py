@@ -128,6 +128,15 @@ class TestBasic(unittest.TestCase):
         self.assertFalse('c' in m.subD)
         self.assertTrue(len(m.subD), 1)
 
+    def test_pop(self):
+        m = DotMap(a=1)
+        self.assertEqual(m.pop('a'), 1)
+        self.assertNotIn('a', m)
+        self.assertIsNone(m.pop('a', None))
+        self.assertEqual(m.pop('a', default=2), 2)
+        with self.assertRaises(KeyError):
+            m.pop('a')
+
     def test_list_comprehension(self):
         parentDict = {
             'name': 'Father1',
