@@ -53,10 +53,10 @@ class DotMap(MutableMapping, OrderedDict):
             }
 
             for k,v in src:
-                if self._prevent_method_masking and k in reserved_keys:
-                    raise KeyError('"{}" is reserved'.format(k))
                 if _key_convert_hook:
                     k = _key_convert_hook(k)
+                if self._prevent_method_masking and k in reserved_keys:
+                    raise KeyError('"{}" is reserved'.format(k))
                 if isinstance(v, dict):
                     idv = id(v)
                     if idv in trackedIDs:
@@ -80,10 +80,10 @@ class DotMap(MutableMapping, OrderedDict):
                 self._map[k] = v
         if kwargs:
             for k,v in self.__call_items(kwargs):
-                if self._prevent_method_masking and k in reserved_keys:
-                    raise KeyError('"{}" is reserved'.format(k))
                 if _key_convert_hook:
                     k = _key_convert_hook(k)
+                if self._prevent_method_masking and k in reserved_keys:
+                    raise KeyError('"{}" is reserved'.format(k))
                 self._map[k] = v
 
     def __call_items(self, obj):

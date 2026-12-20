@@ -559,6 +559,22 @@ class TestMethodMasking(unittest.TestCase):
         with self.assertRaises(KeyError):
             DotMap({'a': 1, 'b': {'get': 'mango'}}, _prevent_method_masking=True)
 
+    def test_prevent_method_masking_checks_converted_keys(self):
+        options = {'_prevent_method_masking': True, '_key_convert_hook': lambda k: k.lstrip('@')}
+        with self.assertRaises(KeyError):
+            DotMap({'@items': 1}, **options)
+
+        with self.assertRaises(KeyError):
+            DotMap({'order': {'@items': 1}}, **options)
+
+        with self.assertRaises(KeyError):
+            DotMap(**{'@items': 1}, **options)
+
+    def test_key_convert_hook_can_rename_reserved_keys(self):
+        options = {'_prevent_method_masking': True, '_key_convert_hook': lambda k: k + '_'}
+        self.assertEqual(DotMap({'items': 1}, **options).items_, 1)
+        self.assertEqual(DotMap(items=1, **options).items_, 1)
+
     def test_dynamic_key_is_not_reserved(self):
         m = DotMap({'a': 1, '_dynamic': 2}, _prevent_method_masking=True)
         self.assertEqual(m.a, 1)
