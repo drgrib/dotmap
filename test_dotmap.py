@@ -451,6 +451,76 @@ class TestEmptyAdd(unittest.TestCase):
 
 
 class TestMethodMasking(unittest.TestCase):
+    def test_converted_reserved_keys_are_rejected(self):
+        for cls in (DotMap, StaticDotMap):
+            for reserved in ('get', 'items'):
+                for form in ('mapping', 'pairs', 'tuple', 'kwargs'):
+                    with self.subTest(cls=cls.__name__, reserved=reserved, form=form):
+                        options = {
+                            '_prevent_method_masking': True,
+                            '_key_convert_hook': lambda key: reserved,
+                        }
+                        with self.assertRaisesRegex(KeyError, '"%s" is reserved' % reserved):
+                            if form == 'mapping':
+                                cls({'source': 1}, **options)
+                            elif form == 'pairs':
+                                cls([('source', 1)], **options)
+                            elif form == 'tuple':
+                                cls((('source', 1),), **options)
+                            else:
+                                cls(source=1, **options)
+
+    def test_nested_converted_reserved_keys_are_rejected(self):
+        for cls in (DotMap, StaticDotMap):
+            for nested in ({'source': 1}, [{'source': 1}]):
+                with self.subTest(cls=cls.__name__, nested=nested):
+                    with self.assertRaisesRegex(KeyError, '"get" is reserved'):
+                        cls(
+                            {'child': nested},
+                            _prevent_method_masking=True,
+                            _key_convert_hook=lambda key: 'get' if key == 'source' else key,
+                        )
+
+    def test_safe_converted_keys_are_allowed_with_guard(self):
+        for form in ('mapping', 'kwargs'):
+            with self.subTest(form=form):
+                options = {
+                    '_prevent_method_masking': True,
+                    '_key_convert_hook': lambda key: 'renamed',
+                }
+                if form == 'mapping':
+                    mapping = DotMap({'source': 1}, **options)
+                else:
+                    mapping = DotMap(source=1, **options)
+                self.assertEqual(mapping.toDict(), {'renamed': 1})
+
+    def test_converted_reserved_keys_are_allowed_without_guard(self):
+        for form in ('mapping', 'kwargs'):
+            with self.subTest(form=form):
+                options = {'_key_convert_hook': lambda key: 'get'}
+                if form == 'mapping':
+                    mapping = DotMap({'source': 1}, **options)
+                else:
+                    mapping = DotMap(source=1, **options)
+                self.assertEqual(mapping['get'], 1)
+
+    def test_original_reserved_keys_remain_rejected_before_conversion(self):
+        for form in ('mapping', 'pairs', 'tuple', 'kwargs'):
+            with self.subTest(form=form):
+                options = {
+                    '_prevent_method_masking': True,
+                    '_key_convert_hook': lambda key: 'renamed',
+                }
+                with self.assertRaisesRegex(KeyError, '"get" is reserved'):
+                    if form == 'mapping':
+                        DotMap({'get': 1}, **options)
+                    elif form == 'pairs':
+                        DotMap([('get', 1)], **options)
+                    elif form == 'tuple':
+                        DotMap((('get', 1),), **options)
+                    else:
+                        DotMap(get=1, **options)
+
     def test_prevent_method_masking_rejects_reserved_keys(self):
         with self.assertRaises(KeyError):
             DotMap(a=1, get='mango', _prevent_method_masking=True)
