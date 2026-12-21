@@ -1,7 +1,7 @@
 import copy
 import pickle
 import unittest
-from collections import OrderedDict
+from collections import OrderedDict, UserDict
 from contextlib import redirect_stdout
 from io import StringIO
 
@@ -94,12 +94,24 @@ class TestBasic(unittest.TestCase):
         self.assertEqual(dm_copy.subD.c, 3)
         self.assertEqual(dm_copy.subD.d, 4)
 
+    def test_equality_with_other_mapping_types(self):
+        m = DotMap(a=1)
+        assert m == UserDict(a=1)
+        assert UserDict(a=1) == m
+        assert not (m != UserDict(a=1))
+        assert not (m == UserDict(a=2))
+        assert not (m == None)
+
     def test_fromkeys(self):
         m = DotMap.fromkeys([1, 2, 3], 'a')
         self.assertEqual(len(m), 3)
         self.assertEqual(m[1], 'a')
         self.assertEqual(m[2], 'a')
         self.assertEqual(m[3], 'a')
+
+    def test_dir(self):
+        m = DotMap({1: 'one', 'name': 'value', None: 'none'})
+        self.assertEqual(dir(m), ['name'])
 
     def test_dict_functionality(self):
         m = DotMap(self.d)
@@ -123,6 +135,15 @@ class TestBasic(unittest.TestCase):
         del m.subD.c
         self.assertFalse('c' in m.subD)
         self.assertTrue(len(m.subD), 1)
+
+    def test_pop(self):
+        m = DotMap(a=1)
+        self.assertEqual(m.pop('a'), 1)
+        self.assertNotIn('a', m)
+        self.assertIsNone(m.pop('a', None))
+        self.assertEqual(m.pop('a', default=2), 2)
+        with self.assertRaises(KeyError):
+            m.pop('a')
 
     def test_list_comprehension(self):
         parentDict = {
@@ -160,6 +181,15 @@ class TestPickle(unittest.TestCase):
 
 
 class TestEmpty(unittest.TestCase):
+    def test_falsey_keys_are_not_empty(self):
+        for key in (0, False, '', None):
+            with self.subTest(key=key):
+                m = DotMap({key: 'value'})
+                self.assertFalse(m.empty())
+                with self.assertRaises(TypeError):
+                    m + 'replacement'
+                self.assertEqual(m[key], 'value')
+
     def test(self):
         m = DotMap()
         self.assertTrue(m.empty())
@@ -256,6 +286,15 @@ class TestDefault(unittest.TestCase):
         self.assertEqual(c.zipCode, '')
         self.assertEqual(c.address.zipCode, '')
 
+    def test_deepcopy_shares_default_factory(self):
+        # generators can not be copied
+        ids = (i for i in range(1, 10))
+        m = DotMap(_default_factory=ids.__next__)
+        c = copy.deepcopy(m)
+
+        self.assertEqual(m.first, 1)
+        self.assertEqual(c.second, 2)
+
     def test_default_list(self):
         m = DotMap({}, _default_factory=list)
         self.assertEqual(m.x, [])
@@ -317,6 +356,79 @@ class Testkwarg(unittest.TestCase):
 
 
 class TestDeepCopy(unittest.TestCase):
+    def test_nested_mutable_values_are_independent(self):
+        original = DotMap()
+        original.data = [[1], {2}]
+        duplicate = copy.deepcopy(original)
+        duplicate.data[0].append(3)
+        duplicate.data[1].add(4)
+        self.assertEqual(original.data, [[1], {2}])
+
+    def test_self_reference_is_preserved(self):
+        original = DotMap()
+        original.self = original
+        duplicate = copy.deepcopy(original)
+        self.assertIs(duplicate.self, duplicate)
+        self.assertIsNot(duplicate, original)
+
+    def test_values_can_use_parent_map_while_being_copied(self):
+        class Child:
+            def __init__(self, parent):
+                self.parent = parent
+
+            def __setstate__(self, state):
+                self.__dict__.update(state)
+                self.has_name = 'name' in self.parent
+
+        original = DotMap(name='foo')
+        original.child = Child(original)
+        duplicate = copy.deepcopy(original)
+        self.assertIs(duplicate.child.parent, duplicate)
+        self.assertTrue(duplicate.child.has_name)
+
+    def test_deeply_nested_maps(self):
+        original = DotMap()
+        node = original
+        for _ in range(250):
+            node.child = DotMap()
+            node = node.child
+        node.value = 42
+
+        duplicate = copy.deepcopy(original)
+        for _ in range(250):
+            duplicate = duplicate.child
+        self.assertEqual(duplicate.value, 42)
+
+    def test_indirect_self_reference_is_preserved(self):
+        original = DotMap()
+        original.path = [[original]]
+        duplicate = copy.deepcopy(original)
+        self.assertIs(duplicate.path[0][0], duplicate)
+
+    def test_flags_are_preserved(self):
+        original = DotMap(_dynamic=False, _prevent_method_masking=True)
+        original.child = DotMap()
+        duplicate = copy.deepcopy(original)
+
+        with self.assertRaises(AttributeError):
+            duplicate.missing
+        with self.assertRaises(KeyError):
+            duplicate.get = 'mango'
+        # nested maps keep their own flags
+        self.assertEqual(duplicate.child.missing, DotMap())
+        duplicate.child.get = 'mango'
+        self.assertEqual(duplicate.child['get'], 'mango')
+
+    def test_shared_references_are_preserved(self):
+        shared = [1]
+        original = DotMap()
+        original.first = shared
+        original.second = shared
+        duplicate, copied_shared = copy.deepcopy([original, shared])
+        self.assertIs(duplicate.first, duplicate.second)
+        self.assertIs(duplicate.first, copied_shared)
+        self.assertIsNot(copied_shared, shared)
+
     def test(self):
         original = DotMap()
         original.a = 1
@@ -463,6 +575,22 @@ class TestMethodMasking(unittest.TestCase):
 
         with self.assertRaises(KeyError):
             DotMap({'a': 1, 'b': {'get': 'mango'}}, _prevent_method_masking=True)
+
+    def test_prevent_method_masking_checks_converted_keys(self):
+        options = {'_prevent_method_masking': True, '_key_convert_hook': lambda k: k.lstrip('@')}
+        with self.assertRaises(KeyError):
+            DotMap({'@items': 1}, **options)
+
+        with self.assertRaises(KeyError):
+            DotMap({'order': {'@items': 1}}, **options)
+
+        with self.assertRaises(KeyError):
+            DotMap(**{'@items': 1}, **options)
+
+    def test_key_convert_hook_can_rename_reserved_keys(self):
+        options = {'_prevent_method_masking': True, '_key_convert_hook': lambda k: k + '_'}
+        self.assertEqual(DotMap({'items': 1}, **options).items_, 1)
+        self.assertEqual(DotMap(items=1, **options).items_, 1)
 
     def test_dynamic_key_is_not_reserved(self):
         m = DotMap({'a': 1, '_dynamic': 2}, _prevent_method_masking=True)
