@@ -244,6 +244,16 @@ class TestDynamic(unittest.TestCase):
         with self.assertRaises(KeyError):
             c.get = 'mango'
 
+    def test_ipython_hooks_do_not_create_keys(self):
+        m = DotMap(a=3)
+        for name in ('_ipython_display_', '_repr_html_', '_repr_llm_'):
+            self.assertFalse(hasattr(m, name))
+        self.assertEqual(m.toDict(), {'a': 3})
+
+    def test_ipython_hooks_can_be_stored(self):
+        m = DotMap(_repr_html_='<b>3</b>')
+        self.assertEqual(m._repr_html_, '<b>3</b>')
+
 
 class TestDefault(unittest.TestCase):
     def test_missing_attribute_returns_default(self):

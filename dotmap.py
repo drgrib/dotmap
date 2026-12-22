@@ -106,7 +106,7 @@ class DotMap(MutableMapping, OrderedDict):
         self._map[k] = v
     def __getitem__(self, k):
         if k not in self._map:
-            if self._dynamic and k != '_ipython_canary_method_should_not_exist_':
+            if self._dynamic:
                 if self._default_factory is not None:
                     self[k] = self._default_factory()
                 else:
@@ -117,7 +117,6 @@ class DotMap(MutableMapping, OrderedDict):
     def __setattr__(self, k, v):
         if k in {
             '_map', '_dynamic', '_default_factory',
-            '_ipython_canary_method_should_not_exist_',
             '_prevent_method_masking'
         }:
             super(DotMap, self).__setattr__(k,v)
@@ -130,10 +129,7 @@ class DotMap(MutableMapping, OrderedDict):
         if k.startswith('__') and k.endswith('__'):
             raise AttributeError(k)
 
-        if k in {
-            '_map', '_dynamic', '_default_factory',
-            '_ipython_canary_method_should_not_exist_'
-        }:
+        if k in {'_map', '_dynamic', '_default_factory'}:
             return super(DotMap, self).__getattr__(k)
 
         try:
@@ -142,7 +138,10 @@ class DotMap(MutableMapping, OrderedDict):
         except AttributeError:
             pass
 
+        is_ipython_hook = k.startswith(('_repr_', '_ipython_')) and k.endswith('_')
         try:
+            if is_ipython_hook and k not in self:
+                raise KeyError(k)
             return self[k]
         except KeyError:
             raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{k}'") from None
