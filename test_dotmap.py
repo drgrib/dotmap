@@ -893,3 +893,19 @@ class TestUpdateAndSetdefault(unittest.TestCase):
             m.update({'get': 1})
         with self.assertRaises(KeyError):
             m.setdefault('get', 1)
+
+
+class TestInitFromTemporaryDicts(unittest.TestCase):
+
+    def test_generator_of_pairs(self):
+        m = DotMap((k, {'id': k}) for k in range(5))
+        self.assertEqual(m.toDict(), {k: {'id': k} for k in range(5)})
+
+    def test_generator_of_pairs_with_lists(self):
+        m = DotMap((k, [{'id': k}]) for k in range(5))
+        self.assertEqual(m.toDict(), {k: [{'id': k}] for k in range(5)})
+
+    def test_update_with_generator_of_pairs(self):
+        m = DotMap()
+        m.update((k, {'id': k}) for k in range(5))
+        self.assertEqual(m.toDict(), {k: {'id': k} for k in range(5)})

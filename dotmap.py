@@ -36,8 +36,9 @@ class DotMap(MutableMapping, OrderedDict):
 
         if args:
             d = args[0]
-            # for recursive assignment handling
-            trackedIDs[id(d)] = self
+            # for recursive assignment handling; the source is stored next to
+            # its result so that its id cannot be reused by a later object
+            trackedIDs[id(d)] = (d, self)
 
             src = []
             if isinstance(d, Mapping):
@@ -55,8 +56,8 @@ class DotMap(MutableMapping, OrderedDict):
         if isinstance(v, dict):
             idv = id(v)
             if idv in trackedIDs:
-                return trackedIDs[idv]
-            trackedIDs[idv] = v
+                return trackedIDs[idv][1]
+            trackedIDs[idv] = (v, v)
             return self.__class__(
                 v,
                 _dynamic=self._dynamic,
@@ -296,7 +297,7 @@ class DotMap(MutableMapping, OrderedDict):
             return self._map[key]
         if self._prevent_method_masking and key in reserved_keys:
             raise KeyError('"{}" is reserved'.format(key))
-        self._map[key] = self._convert_value(default, {id(self): self})
+        self._map[key] = self._convert_value(default, {id(self): (self, self)})
         return self._map[key]
 
     def update(self, *args, **kwargs):
@@ -304,14 +305,14 @@ class DotMap(MutableMapping, OrderedDict):
             raise TypeError(
                 f'update expected at most 1 argument, got {len(args)}'
             )
-        trackedIDs = {id(self): self}
+        trackedIDs = {id(self): (self, self)}
         if args:
             d = args[0]
             if isinstance(d, Mapping):
-                trackedIDs[id(d)] = self
+                trackedIDs[id(d)] = (d, self)
                 src = self.__call_items(d)
             elif hasattr(d, 'keys'):
-                trackedIDs[id(d)] = self
+                trackedIDs[id(d)] = (d, self)
                 src = ((k, d[k]) for k in d.keys())
             else:
                 src = d
