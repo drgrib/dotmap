@@ -110,8 +110,13 @@ class DotMap(MutableMapping, OrderedDict):
                 if self._default_factory is not None:
                     self[k] = self._default_factory()
                 else:
-                    # automatically extend to new DotMap
-                    self[k] = self.__class__()
+                    # automatically extend to new DotMap, inheriting the
+                    # parent's settings like nested maps created in
+                    # __init__() do
+                    self[k] = self.__class__(
+                        _dynamic=self._dynamic,
+                        _prevent_method_masking=self._prevent_method_masking,
+                    )
         return self._map[k]
 
     def __setattr__(self, k, v):
