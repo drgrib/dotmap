@@ -586,6 +586,17 @@ class TestMethodMasking(unittest.TestCase):
         with self.assertRaises(KeyError):
             DotMap({'a': 1, 'b': {'get': 'mango'}}, _prevent_method_masking=True)
 
+    def test_prevent_method_masking_in_auto_vivified_child(self):
+        m = DotMap(_prevent_method_masking=True)
+
+        # Accessing a missing key auto-vivifies a child DotMap; it should
+        # inherit the guard like nested maps created in __init__() do.
+        self.assertTrue(m.child._prevent_method_masking)
+        with self.assertRaises(KeyError):
+            m.child.get = 'mango'
+        with self.assertRaises(KeyError):
+            m.grandchild.child.get = 'mango'
+
     def test_prevent_method_masking_checks_converted_keys(self):
         options = {'_prevent_method_masking': True, '_key_convert_hook': lambda k: k.lstrip('@')}
         with self.assertRaises(KeyError):
