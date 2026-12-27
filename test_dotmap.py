@@ -839,3 +839,51 @@ class TestInitFromDotMap(unittest.TestCase):
         self.assertEqual(copied.sub.b, 2)
         self.assertIsNot(copied, source)
         self.assertIsNot(copied.sub, source.sub)
+
+
+class TestSharedAndCircularRendering(unittest.TestCase):
+    def test_str_renders_shared_submap_at_each_occurrence(self):
+        shared = DotMap(x=1)
+        m = DotMap()
+        m.a = shared
+        m.b = shared
+        self.assertEqual(str(m), 'DotMap(a=DotMap(x=1), b=DotMap(x=1))')
+        self.assertEqual(repr(m), 'DotMap(a=DotMap(x=1), b=DotMap(x=1))')
+
+    def test_str_renders_shared_nested_submap_at_each_occurrence(self):
+        inner = DotMap(y=2)
+        mid = DotMap()
+        mid.p = inner
+        mid.q = inner
+        top = DotMap()
+        top.m = mid
+        top.n = mid
+        self.assertEqual(
+            str(top),
+            'DotMap(m=DotMap(p=DotMap(y=2), q=DotMap(y=2)), '
+            'n=DotMap(p=DotMap(y=2), q=DotMap(y=2)))',
+        )
+
+    def test_str_still_marks_circular_submap(self):
+        m = DotMap()
+        m.self = m
+        self.assertEqual(str(m), 'DotMap(self=DotMap(...))')
+
+    def test_banner_str_marks_circular_submap(self):
+        m = DotMap()
+        m.self = m
+        self.assertEqual(m.bannerStr(), 'self DotMap(...)\n--')
+
+    def test_banner_str_renders_shared_submap_at_each_occurrence(self):
+        shared = DotMap(x=1)
+        m = DotMap()
+        m.a = shared
+        m.b = shared
+        self.assertEqual(m.bannerStr(), '== a ==\nx 1\n-\n== b ==\nx 1\n--')
+
+    def test_banner_str_marks_nested_circular_submap(self):
+        m = DotMap()
+        inner = DotMap()
+        inner.back = m
+        m.a = inner
+        self.assertEqual(m.bannerStr(), '== a ==\nback DotMap(...)\n--')

@@ -163,15 +163,17 @@ class DotMap(MutableMapping, OrderedDict):
 
     def __str__(self, seen = None):
         items = []
+        # `seen` holds the maps on the current rendering path, so that
+        # circular references are marked while a sub-map shared between
+        # sibling keys is still rendered at each occurrence.
         seen = {id(self)} if seen is None else seen
         for k,v in self.__call_items(self._map):
             # circular assignment case
-            if isinstance(v, self.__class__):
+            if isinstance(v, DotMap):
                 if id(v) in seen:
-                    items.append('{0}={1}(...)'.format(k, self.__class__.__name__))
+                    items.append('{0}={1}(...)'.format(k, type(v).__name__))
                 else:
-                    seen.add(id(v))
-                    items.append('{0}={1}'.format(k, v.__str__(seen)))
+                    items.append('{0}={1}'.format(k, v.__str__(seen | {id(v)})))
             else:
                 items.append('{0}={1}'.format(k, repr(v)))
         joined = ', '.join(items)
@@ -330,7 +332,11 @@ class DotMap(MutableMapping, OrderedDict):
             outV = self._getListStr(v)
         out = '{} {}'.format(k,outV)
         return out
-    def _getSubMapDotList(self, pre, name, subMap):
+    def _getSubMapDotList(self, pre, name, subMap, seen=None):
+        # `seen` holds the maps on the current rendering path: circular
+        # references are marked, shared sub-maps render at each occurrence.
+        if seen is None:
+            seen = {id(subMap)}
         outList = []
         if pre == '':
             pre = name
@@ -341,20 +347,28 @@ class DotMap(MutableMapping, OrderedDict):
             return '{}.{}'.format(pre, valStr)
         for k,v in subMap.items():
             if isinstance(v,DotMap) and v != DotMap():
-                subList = self._getSubMapDotList(pre,k,v)
-                outList.extend(subList)
+                if id(v) in seen:
+                    outList.append(stamp(pre, k, '{}(...)'.format(type(v).__name__)))
+                else:
+                    subList = self._getSubMapDotList(pre, k, v, seen | {id(v)})
+                    outList.extend(subList)
             else:
                 outList.append(stamp(pre,k,v))
         return outList
-    def _getSubMapStr(self, name, subMap):
+    def _getSubMapStr(self, name, subMap, seen=None):
+        if seen is None:
+            seen = {id(subMap)}
         outList = ['== {} =='.format(name)]
         for k,v in subMap.items():
-            if isinstance(v, self.__class__) and v != self.__class__():
-                # break down to dots
-                subList = self._getSubMapDotList('',k,v)
-                # add the divit
-                # subList = ['> {}'.format(i) for i in subList]
-                outList.extend(subList)
+            if isinstance(v, DotMap) and v != DotMap():
+                if id(v) in seen:
+                    outList.append(self._getValueStr(k, '{}(...)'.format(type(v).__name__)))
+                else:
+                    # break down to dots
+                    subList = self._getSubMapDotList('', k, v, seen | {id(v)})
+                    # add the divit
+                    # subList = ['> {}'.format(i) for i in subList]
+                    outList.extend(subList)
             else:
                 out = self._getValueStr(k,v)
                 # out = '> {}'.format(out)
@@ -365,16 +379,21 @@ class DotMap(MutableMapping, OrderedDict):
     def bannerStr(self):
         lines = []
         previous = None
+        seen = {id(self)}
         for k,v in self.items():
             if previous == self.__class__.__name__:
                 lines.append('-')
             out = ''
-            if isinstance(v, self.__class__):
+            if isinstance(v, DotMap) and id(v) not in seen:
                 name = k
                 subMap = v
-                out = self._getSubMapStr(name,subMap)
+                out = self._getSubMapStr(name, subMap, seen | {id(v)})
                 lines.append(out)
                 previous = self.__class__.__name__
+            elif isinstance(v, DotMap):
+                # circular assignment case
+                lines.append(self._getValueStr(k, '{}(...)'.format(type(v).__name__)))
+                previous = 'other'
             else:
                 out = self._getValueStr(k,v)
                 lines.append(out)
